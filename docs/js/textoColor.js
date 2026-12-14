@@ -10,21 +10,31 @@
  *  - Ajustar: párrafos por '\n', palabras por ' ', palabras largas por letra.
  *    Alto del bloque = ascenso + (líneas-1) × yAdvance + descenso.
  *  - Alineación vertical "arriba" pega la tinta arriba; si no, centra.
- *  - Scroll: una sola línea ('\n' -> espacio) que entra por la derecha.
+ *  - Scroll horizontal: una sola línea ('\n' -> espacio) que entra por la derecha.
+ *  - Scroll vertical: las mismas líneas de Ajustar; si el bloque es más alto que
+ *    la pantalla: 1 s quieto, sube a 12 px/s, 1 s quieto, y repite.
+ *  - Posición manual: la esquina superior izquierda del bloque va en (x, y),
+ *    limitada para que no se salga; las líneas quedan alineadas a la izquierda.
+ *  - Invertir: intercambia el color de la letra y el del fondo.
+ *  - La letra Clásica es la 5x7 de Adafruit_GFX (cada celda de 6N x 8N).
  *  - Un carácter que la fuente no tiene se dibuja como '?'.
  */
 
 import { FUENTES_GFX, PT_POR_TAMANO } from './fuentesGfx.js';
+import { TABLA_FUENTE, LATIN1_A_CP437 } from './fuenteClasica.js';
 
 export const ANCHO = 240;
 export const ALTO = 135;
-export const VELOCIDAD_SCROLL = 60; // px por segundo
+export const VELOCIDAD_SCROLL = 60;    // scroll horizontal, px por segundo
+export const VELOCIDAD_SCROLL_V = 12;  // scroll vertical, px por segundo
+export const PAUSA_V_MS = 1000;        // quieto arriba y quieto abajo
 
 export const ESTILOS = Object.freeze({
   sans: 'Sans',
   sansb: 'Sans negrita',
   serif: 'Serif',
-  serifi: 'Serif cursiva'
+  serifi: 'Serif cursiva',
+  clasica: 'Clásica'
 });
 
 // ---------- Datos de las fuentes ----------
@@ -39,6 +49,11 @@ const cache = new Map();
 
 /** Glifos y métricas de una fuente en un tamaño 1..5 (con caché). */
 export function datosFuente(id, tamano) {
+  if (id === 'clasica') {
+    // Clásica: la base de cada línea es el borde superior de su celda (ascenso 0).
+    const e = Math.min(5, Math.max(1, tamano | 0));
+    return { clasica: true, e, asc: 0, desc: 8 * e, y: 8 * e };
+  }
   const pt = PT_POR_TAMANO[tamano] || PT_POR_TAMANO[1];
   const k = id + '|' + pt;
   let d = cache.get(k);
@@ -62,6 +77,13 @@ const glifo = (d, ch) => d.g.get(ch.codePointAt(0)) || d.g.get(63); // '?'
 
 /** Posición de cada letra y ancho de tinta de una línea. */
 export function medirLinea(d, texto) {
+  if (d.clasica) {
+    const pos = [];
+    let n = 0;
+    for (const _ of texto) pos.push(6 * d.e * n++);
+    const ancho = n ? n * 6 * d.e - d.e : 0;
+    return { pos, izq: 0, der: ancho, ancho };
+  }
   let x = 0, izq = Infinity, der = -Infinity;
   const pos = [];
   for (const ch of texto) {
@@ -119,6 +141,9 @@ export function dividirEnLineas(d, texto, anchoMax = ANCHO) {
 
 // ---------- Posiciones ----------
 
+const esScrollV = (e) => e.modoTexto === 'scroll' && e.direccion === 'v';
+const esScrollH = (e) => e.modoTexto === 'scroll' && e.direccion !== 'v';
+
 function yTop(alturaTinta, alineacionV) {
   const y = (alineacionV === 'arriba') ? 0 : Math.round((ALTO - alturaTinta) / 2);
   return Math.max(0, y);
@@ -131,22 +156,52 @@ function xTinta(ancho, alineacion) {
   return Math.max(0, Math.round(x));
 }
 
-/** Líneas con su posición: { lineas: [{ texto, cursorX, base }], asc, desc, alto }. */
-export function layoutAjustar(estado) {
+/** Posición manual: el bloque entero tiene que quedar dentro de la pantalla. */
+export function limitar(valor, tamanoBloque, maximo) {
+  const v = Math.round(Number(valor) || 0);
+  return Math.max(0, Math.min(v, maximo - tamanoBloque));
+}
+
+/**
+ * Cuánto ha subido el bloque a los ms dados (scroll vertical): 1 s quieto, sube a
+ * 12 px/s hasta mostrar la última línea, 1 s quieto, y vuelve a empezar.
+ */
+export function desplazamientoV(distancia, ms) {
+  if (distancia <= 0) return 0;
+  const recorrido = distancia / VELOCIDAD_SCROLL_V * 1000;
+  const ciclo = PAUSA_V_MS + recorrido + PAUSA_V_MS;
+  const t = ms % ciclo;
+  if (!(t > PAUSA_V_MS)) return 0;
+  return Math.min(distancia, Math.floor(distancia * (t - PAUSA_V_MS) / recorrido));
+}
+
+/**
+ * Líneas con su posición (Ajustar y scroll vertical):
+ * { lineas: [{ texto, cursorX, base }], asc, desc, alto, ancho, top, distancia }.
+ * distancia > 0 solo si es scroll vertical y el bloque no cabe; ms solo cuenta ahí.
+ */
+export function layoutAjustar(estado, ms = 0) {
   const d = datosFuente(estado.fuente, estado.tamano);
   const lineas = dividirEnLineas(d, String(estado.texto || ''));
+  const medidas = lineas.map((t) => medirLinea(d, t));
   const alto = d.asc + (lineas.length - 1) * d.y + d.desc;
-  const top = yTop(alto, estado.alineacionV);
+  const ancho = Math.max(0, ...medidas.map((m) => m.ancho));
+  const distancia = (esScrollV(estado) && alto > ALTO) ? alto - ALTO : 0;
+  let top;
+  if (distancia > 0) top = -desplazamientoV(distancia, ms);
+  else top = estado.manual ? limitar(estado.y, alto, ALTO) : yTop(alto, estado.alineacionV);
+  const x0 = estado.manual ? limitar(estado.x, ancho, ANCHO) : 0;
   return {
-    asc: d.asc, desc: d.desc, alto,
+    asc: d.asc, desc: d.desc, alto, ancho, top, distancia,
     lineas: lineas.map((texto, i) => {
-      const m = medirLinea(d, texto);
-      return { texto, cursorX: Math.round(xTinta(m.ancho, estado.alineacion) - m.izq), base: top + d.asc + i * d.y };
+      const m = medidas[i];
+      const x = estado.manual ? x0 : xTinta(m.ancho, estado.alineacion);
+      return { texto, cursorX: Math.round(x - m.izq), base: top + d.asc + i * d.y };
     })
   };
 }
 
-/** Texto de una sola línea para el modo scroll. */
+/** Texto de una sola línea para el scroll horizontal. */
 export const textoScroll = (texto) => String(texto || '').replace(/\n/g, ' ');
 
 export function layoutScroll(estado) {
@@ -154,13 +209,51 @@ export function layoutScroll(estado) {
   const texto = textoScroll(estado.texto);
   const m = medirLinea(d, texto);
   const alto = d.asc + d.desc;
-  return { texto, ancho: m.ancho, izq: m.izq, asc: d.asc, alto, top: yTop(alto, estado.alineacionV) };
+  const top = estado.manual ? limitar(estado.y, alto, ALTO) : yTop(alto, estado.alineacionV);
+  return { texto, ancho: m.ancho, izq: m.izq, asc: d.asc, alto, top };
 }
 
-/** Posición X (inicio de la tinta) del scroll a los ms dados. */
+/** Posición X (inicio de la tinta) del scroll horizontal a los ms dados. */
 export function scrollX(anchoTexto, ms) {
   const periodo = ANCHO + anchoTexto;
   return Math.round(ANCHO - ((ms * VELOCIDAD_SCROLL / 1000) % periodo));
+}
+
+/**
+ * Tamaño del bloque y dónde caería con la alineación automática:
+ * { ancho, alto, xAuto, yAuto }. Sirve para que el texto no salte al pasar a manual
+ * y para limitar los deslizadores X/Y.
+ */
+export function medirBloque(estado) {
+  const d = datosFuente(estado.fuente, estado.tamano);
+  if (esScrollH(estado)) {
+    const alto = d.asc + d.desc;
+    return { ancho: anchoDe(d, textoScroll(estado.texto)), alto, xAuto: 0, yAuto: yTop(alto, estado.alineacionV) };
+  }
+  const lineas = dividirEnLineas(d, String(estado.texto || ''));
+  const anchos = lineas.map((l) => anchoDe(d, l));
+  const alto = d.asc + (lineas.length - 1) * d.y + d.desc;
+  return {
+    ancho: Math.max(0, ...anchos), alto,
+    xAuto: Math.min(...anchos.map((a) => xTinta(a, estado.alineacion))),
+    yAuto: yTop(alto, estado.alineacionV)
+  };
+}
+
+/**
+ * Si el texto se mueve: una función (ms) -> posición entera (X del scroll horizontal o
+ * cuánto subió el bloque). La vista previa se vuelve a dibujar cuando cambia. Si está quieto: null.
+ */
+export function animacionDe(estado) {
+  if (esScrollH(estado)) {
+    const ancho = layoutScroll(estado).ancho;
+    return (ms) => scrollX(ancho, ms);
+  }
+  if (esScrollV(estado)) {
+    const distancia = layoutAjustar(estado, 0).distancia;
+    if (distancia > 0) return (ms) => desplazamientoV(distancia, ms);
+  }
+  return null;
 }
 
 // ---------- Color ----------
@@ -174,9 +267,32 @@ export function comoLoVeLaPantalla(hex) {
   return `rgb(${r8},${g8},${b8})`;
 }
 
+/** Colores con "Invertir" aplicado: { letra, fondo }. */
+export function coloresDe(estado) {
+  return estado.invertido ? { letra: estado.fondo, fondo: estado.color } : { letra: estado.color, fondo: estado.fondo };
+}
+
 // ---------- Dibujo ----------
 
+function dibujarLineaClasica(ctx, d, texto, cursorX, base) {
+  const m = medirLinea(d, texto);
+  let i = 0;
+  for (const ch of texto) {
+    let cod = ch.codePointAt(0);
+    if (cod > 255) cod = 63;
+    else if (cod >= 0x80) cod = LATIN1_A_CP437[cod - 0x80];
+    const px = cursorX + m.pos[i++];
+    for (let col = 0; col < 5; col++) {
+      const bits = TABLA_FUENTE[cod * 5 + col];
+      for (let fila = 0; fila < 7; fila++) {
+        if (bits & (1 << fila)) ctx.fillRect(px + col * d.e, base + fila * d.e, d.e, d.e);
+      }
+    }
+  }
+}
+
 function dibujarLinea(ctx, d, texto, cursorX, base) {
+  if (d.clasica) { dibujarLineaClasica(ctx, d, texto, cursorX, base); return; }
   const m = medirLinea(d, texto);
   let i = 0;
   for (const ch of texto) {
@@ -194,20 +310,22 @@ function dibujarLinea(ctx, d, texto, cursorX, base) {
 }
 
 /**
- * Dibuja la pantalla completa. ms solo cuenta en modo scroll.
- * estado: { texto, fuente, tamano, alineacion, alineacionV, modoTexto, color, fondo }
+ * Dibuja la pantalla completa. ms solo cuenta si el texto se mueve.
+ * estado: { texto, fuente, tamano, alineacion, alineacionV, modoTexto, direccion,
+ *           manual, x, y, invertido, color, fondo }
  */
 export function dibujarPantalla(ctx, estado, ms = 0) {
-  ctx.fillStyle = comoLoVeLaPantalla(estado.fondo);
+  const c = coloresDe(estado);
+  ctx.fillStyle = comoLoVeLaPantalla(c.fondo);
   ctx.fillRect(0, 0, ANCHO, ALTO);
-  ctx.fillStyle = comoLoVeLaPantalla(estado.color);
+  ctx.fillStyle = comoLoVeLaPantalla(c.letra);
   const d = datosFuente(estado.fuente, estado.tamano);
 
-  if (estado.modoTexto === 'scroll') {
+  if (esScrollH(estado)) {
     const s = layoutScroll(estado);
     const x = scrollX(s.ancho, ms);
     dibujarLinea(ctx, d, s.texto, x - s.izq, s.top + s.asc);
     return;
   }
-  for (const l of layoutAjustar(estado).lineas) dibujarLinea(ctx, d, l.texto, l.cursorX, l.base);
+  for (const l of layoutAjustar(estado, ms).lineas) dibujarLinea(ctx, d, l.texto, l.cursorX, l.base);
 }

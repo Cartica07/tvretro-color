@@ -1,0 +1,79 @@
+/* =========================================================
+   TV RETRO · Tokens de diseño
+   Compartido por index.html y carga-masiva.html.
+   Modo oscuro por defecto; un modo claro futuro solo tendría
+   que redefinir estos valores.
+   ========================================================= */
+:root {
+  color-scheme: dark;
+
+  /* ----- Superficies ----- */
+  --fondo:            #0B0F14;
+  --brillo-fondo:     #0F2230;  /* halo superior del fondo */
+  --superficie:       #121821;  /* tarjetas */
+  --superficie-alta:  #1A2230;  /* tarjetas elevadas / hover */
+  --superficie-hundida: #0E141C; /* inputs, segmentos, pozos */
+  --borde:            #253041;
+  --borde-fuerte:     #33415A;
+
+  /* ----- Texto ----- */
+  --texto:            #E6EDF3;
+  --texto-2:          #8B98A8;  /* secundario / descripciones */
+  --texto-3:          #5C6878;  /* terciario / deshabilitado */
+
+  /* ----- Acento: mismo cian que dibuja renderer.js en la OLED ----- */
+  --acento:           #4DD2FF;
+  --acento-presionado:#1FB6E8;
+  /* Relleno de superficies grandes (botones llenos, segmento activo):
+     algo menos saturado que --acento para no encandilar en modo oscuro
+     (guía de tema oscuro de Material: acentos desaturados). */
+  --acento-relleno:   #50C5EC;
+  --acento-suave:     #7FDFFF;
+  --acento-brillo:    #B8EEFF;
+  --acento-tenue:     #0E4A63;
+  --acento-fondo:     #0F2533;  /* fondo de elementos seleccionados */
+  --sobre-acento:     #04121A;  /* texto sobre fondo de acento */
+
+  /* ----- Estados ----- */
+  --ok:               #3DDC84;
+  --error:            #FF5C5C;
+  --error-fondo:      #2A1214;
+  --error-texto:      #FF9A9A;
+  --aviso:            #FFB020;
+
+  /* ----- Tipografía ----- */
+  --fuente-ui:   'Space Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fuente-data: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --texto-xs:  12px;
+  --texto-sm:  14px;
+  --texto-md:  16px;
+  --texto-lg:  20px;
+  --texto-xl:  24px;
+
+  /* ----- Forma y espacio ----- */
+  --radio-sm:  8px;
+  --radio-md:  14px;
+  --radio-lg:  20px;
+  --radio-pill: 999px;
+  --esp-1: 4px;
+  --esp-2: 8px;
+  --esp-3: 12px;
+  --esp-4: 16px;
+  --esp-5: 24px;
+  --esp-6: 32px;
+  --sombra-tarjeta: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 12px 32px -16px rgba(0, 0, 0, .7);
+  --toque-min: 44px;  /* tamaño mínimo de objetivo táctil */
+
+  /* ----- Alias de los nombres viejos (style.css y carga-masiva.html
+     los siguen usando; se van reemplazando en los próximos pasos) ----- */
+  --negro:        var(--fondo);
+  --panel:        var(--superficie);
+  --panel-alto:   var(--superficie-alta);
+  --metal-borde:  var(--borde);
+  --ambar:        var(--acento);
+  --ambar-tenue:  var(--acento-tenue);
+  --ambar-suave:  var(--acento-suave);
+  --ambar-brillo: var(--acento-brillo);
+  --led-ok:       var(--ok);
+  --led-error:    var(--error);
+}

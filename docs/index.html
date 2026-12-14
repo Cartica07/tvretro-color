@@ -1,109 +1,236 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0B0F14">
-  <title>TV RETRO Color</title>
-  <meta name="description" content="Panel para mandar texto, imágenes, GIF y canciones a la TV RETRO a color.">
-  <link rel="stylesheet" href="css/style.css">
+  <meta charset="UTF-8" />
+  <!-- Solo se permite lo que el panel usa: sus propios archivos y la base de Firebase de este proyecto. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://pepito-color-default-rtdb.firebaseio.com; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0F14" />
+  <meta name="color-scheme" content="dark" />
+  <title>Pepito Color · Panel de control</title>
+  <meta name="description" content="Panel para mandar texto, imágenes, GIF y canciones a Pepito Color." />
+  <link rel="stylesheet" href="css/fuentes.css" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/color.css" />
 </head>
 <body>
-  <header class="cabecera">
-    <div class="marca">TV RETRO <span>Color</span></div>
-    <button id="btnTV" class="estado" type="button" aria-label="Elegir la TV">
-      <span id="punto" class="punto"></span><span id="textoConexion">sin TV</span>
+
+<div class="hoja app">
+
+  <!-- Cabecera fija: barra superior + tarjeta del dispositivo -->
+  <div class="cabecera-fija">
+
+  <header class="barra-superior">
+    <!-- Elegir (o cambiar) el código de la TV. -->
+    <button type="button" id="botonMiTV" class="boton-icono" aria-label="Mi Pepito">
+      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
     </button>
+    <h1 class="marca">PEPITO COLOR</h1>
   </header>
 
-  <main>
-    <section class="vista" aria-label="Vista previa de la pantalla">
-      <div class="marco"><canvas id="pantalla" width="240" height="135"></canvas></div>
-    </section>
+  <!-- Tarjeta del dispositivo: vista previa + estado de conexión -->
+  <section class="dispositivo" aria-label="Pantalla del dispositivo">
+    <div class="marco-pantalla">
+      <canvas id="pantalla" width="240" height="135"></canvas>
+    </div>
 
-    <section class="controles" id="panelTexto" aria-label="Texto">
-      <div class="campo">
-        <textarea id="texto" rows="3" maxlength="200" placeholder="Escribe tu mensaje…" aria-label="Mensaje"></textarea>
-        <span id="contador" class="contador">0/200</span>
+    <div class="franja-inferior">
+      <span class="indicador">
+        <span class="led" id="ledConexion"></span>
+        <span id="textoConexion">sin Pepito</span>
+        <span class="ultima-vista" id="ultimaActualizacion" hidden></span>
+      </span>
+      <!-- Invertir: intercambia el color de la letra y el del fondo. -->
+      <div class="invertir-compacto" id="filaInvertido">
+        <label class="invertir-etiqueta" for="invertido">Invertir</label>
+        <label class="switch switch-chico">
+          <input type="checkbox" id="invertido" aria-label="Invertir colores" />
+          <span class="via"><span class="perilla"></span></span>
+        </label>
       </div>
+    </div>
+    <!-- Resultado del último envío. -->
+    <div class="estado-linea" id="estadoLinea">
+      <span class="led" id="ledEstado"></span>
+      <span id="estadoTexto"></span>
+    </div>
+  </section>
 
-      <div class="grupo">
-        <span class="etiqueta">Letra</span>
-        <div class="seg" data-grupo="fuente" role="group" aria-label="Letra">
-          <button type="button" data-valor="sans">Sans</button>
-          <button type="button" data-valor="sansb">Sans negrita</button>
-          <button type="button" data-valor="serif">Serif</button>
-          <button type="button" data-valor="serifi">Serif cursiva</button>
-        </div>
-      </div>
-
-      <div class="grupo">
-        <span class="etiqueta">Tamaño <output id="valorTamano">2</output></span>
-        <input id="tamano" type="range" min="1" max="5" step="1" value="2" aria-label="Tamaño">
-      </div>
-
-      <div class="fila">
-        <div class="grupo">
-          <span class="etiqueta">Alineación</span>
-          <div class="seg" data-grupo="alineacion" role="group" aria-label="Alineación horizontal">
-            <button type="button" data-valor="izquierda">Izq.</button>
-            <button type="button" data-valor="centro">Centro</button>
-            <button type="button" data-valor="derecha">Der.</button>
-          </div>
-        </div>
-        <div class="grupo">
-          <span class="etiqueta">Vertical</span>
-          <div class="seg" data-grupo="alineacionV" role="group" aria-label="Alineación vertical">
-            <button type="button" data-valor="centro">Centro</button>
-            <button type="button" data-valor="arriba">Arriba</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="grupo">
-        <span class="etiqueta">Modo</span>
-        <div class="seg" data-grupo="modoTexto" role="group" aria-label="Modo">
-          <button type="button" data-valor="ajustar">Ajustar</button>
-          <button type="button" data-valor="scroll">Scroll ↔</button>
-        </div>
-      </div>
-
-      <div class="grupo">
-        <span class="etiqueta">Color de la letra</span>
-        <div class="paleta" data-grupo="color"></div>
-      </div>
-      <div class="grupo">
-        <span class="etiqueta">Color del fondo</span>
-        <div class="paleta" data-grupo="fondo"></div>
-      </div>
-    </section>
-  </main>
-
-  <div class="barra-accion">
-    <button id="enviar" class="principal" type="button">Enviar a la TV</button>
-    <p id="resultado" role="status" aria-live="polite"></p>
   </div>
 
-  <nav class="nav" aria-label="Secciones">
-    <button type="button" class="activo" aria-current="page">Texto</button>
-    <button type="button" disabled>Imagen<small>pronto</small></button>
-    <button type="button" disabled>GIF<small>pronto</small></button>
-    <button type="button" disabled>Canciones<small>pronto</small></button>
+  <main class="controles">
+
+    <!-- Sección de TEXTO -->
+    <div id="seccionTexto">
+
+      <div class="campo">
+        <div class="rotulo-fila">
+          <label class="rotulo" for="texto">Mensaje</label>
+          <div class="contador"><span id="contador">0</span>/200</div>
+        </div>
+        <textarea id="texto" rows="2" maxlength="200" placeholder="Escribe tu mensaje…"></textarea>
+      </div>
+
+      <!-- Letra y tamaño 1..5 en una misma fila. -->
+      <div class="campo fila-letra">
+        <div>
+          <label class="rotulo" for="fuenteTexto">Letra</label>
+          <div class="selector selector-compacto">
+            <select id="fuenteTexto">
+              <option value="sans">Sans</option>
+              <option value="sansb">Sans negrita</option>
+              <option value="serif">Serif</option>
+              <option value="serifi">Serif cursiva</option>
+              <option value="clasica">Clásica</option>
+            </select>
+            <svg class="icono selector-flecha" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </div>
+        <div>
+          <span class="rotulo">Tamaño</span>
+          <div class="segmento" id="grupoTamano" role="group" aria-label="Tamaño">
+            <button type="button" data-valor="1">1</button>
+            <button type="button" data-valor="2">2</button>
+            <button type="button" data-valor="3">3</button>
+            <button type="button" data-valor="4">4</button>
+            <button type="button" data-valor="5">5</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="campo">
+        <!-- Alineación automática (íconos) o manual (X/Y): se muestra una u otra. -->
+        <div class="rotulo-fila rotulo-fila-modo">
+          <span class="rotulo">Alineación</span>
+          <div class="segmento segmento-mini" id="grupoPosicion" role="group" aria-label="Modo de alineación">
+            <button type="button" data-valor="auto" class="activo">Auto</button>
+            <button type="button" data-valor="manual">Manual</button>
+          </div>
+        </div>
+        <div class="fila-posicion" id="filaAlineacionManual" hidden>
+          <label class="slider-posicion" for="posicionX">
+            <span class="slider-posicion-eje">X</span>
+            <input type="range" id="posicionX" min="0" max="239" value="0" step="1" />
+            <span class="valor-rango" id="valorPosicionX">0</span>
+          </label>
+          <label class="slider-posicion" for="posicionY">
+            <span class="slider-posicion-eje">Y</span>
+            <input type="range" id="posicionY" min="0" max="134" value="0" step="1" />
+            <span class="valor-rango" id="valorPosicionY">0</span>
+          </label>
+        </div>
+        <div class="fila-segmentos" id="filaAlineacionAuto">
+          <div class="segmento segmento-iconos" id="grupoAlineacion" role="group" aria-label="Alineación horizontal">
+            <button type="button" data-valor="izquierda" aria-label="Izquierda">
+              <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="14" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+            </button>
+            <button type="button" data-valor="centro" aria-label="Centro">
+              <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="5" y1="18" x2="19" y2="18"/></svg>
+            </button>
+            <button type="button" data-valor="derecha" aria-label="Derecha">
+              <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="segmento segmento-iconos" id="grupoAlineacionV" role="group" aria-label="Alineación vertical">
+            <button type="button" data-valor="arriba" aria-label="Arriba">
+              <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="3" x2="20" y2="3"/><rect x="8" y="6" width="8" height="9" rx="1"/></svg>
+            </button>
+            <button type="button" data-valor="centro" aria-label="Centro vertical">
+              <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="7" width="8" height="10" rx="1"/><line x1="3" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="21" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="campo">
+        <span class="rotulo">Modo</span>
+        <div class="modo-lista" id="grupoModo">
+          <label class="modo-opcion">
+            <input type="radio" name="modoTexto" value="ajustar" checked />
+            <span class="modo-nombre">Estático</span>
+          </label>
+          <label class="modo-opcion">
+            <input type="radio" name="modoTexto" value="scroll" />
+            <span class="modo-nombre">Scroll ↔</span>
+          </label>
+          <!-- "scrollv" es solo de la interfaz: se guarda como modoTexto "scroll" + direccion "v". -->
+          <label class="modo-opcion">
+            <input type="radio" name="modoTexto" value="scrollv" />
+            <span class="modo-nombre">Scroll ↕</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Colores (lo propio de la pantalla a color) -->
+      <div class="campo fila-colores">
+        <div>
+          <span class="rotulo">Color de la letra</span>
+          <div class="paleta" data-grupo="color"></div>
+        </div>
+        <div>
+          <span class="rotulo">Color del fondo</span>
+          <div class="paleta" data-grupo="fondo"></div>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- Barra de acción fija: Enviar. -->
+  <div class="barra-accion">
+    <div class="barra-accion-interior">
+      <button id="enviar" type="button">Enviar a Pepito</button>
+    </div>
+  </div>
+
+  <!-- Navegación inferior. Imagen, GIF y Canciones llegan en los próximos pasos. -->
+  <nav class="nav-inferior" aria-label="Secciones">
+    <div class="nav-pestanas" id="grupoTipo">
+      <button type="button" data-valor="texto" class="activo">
+        <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+        <span>Texto</span>
+      </button>
+      <button type="button" data-valor="imagen" disabled title="Próximamente">
+        <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
+        <span>Imagen</span>
+      </button>
+      <button type="button" data-valor="cancion" disabled title="Próximamente">
+        <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <span>Canciones</span>
+      </button>
+    </div>
   </nav>
 
-  <dialog id="dlgTV">
-    <form method="dialog" id="formTV">
-      <h2>¿Cuál es tu TV?</h2>
-      <p>Escribe el código que pusiste en <code>secretos.h</code> del firmware (<code>TV_ID</code>). Es el que une esta página con tu TV.</p>
-      <input id="codigoTV" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="8" maxlength="40" pattern="[A-Za-z0-9_\-]{8,40}" placeholder="Mínimo 8 letras o números" required>
-      <p id="errorTV" class="error" hidden>Usa de 8 a 40 letras, números, guion o guion bajo.</p>
-      <div class="botones">
-        <button type="button" id="cancelarTV" class="secundario">Cancelar</button>
-        <button type="submit" class="principal">Guardar</button>
-      </div>
-    </form>
-  </dialog>
+</div>
 
-  <script type="module" src="js/main.js"></script>
+<!-- Elegir la TV: el código que pusiste en secretos.h (TV_ID). -->
+<div class="pantalla-login" id="pantallaTV" hidden>
+  <div class="login-tarjeta">
+    <div class="login-marca">
+      <span class="login-logo" aria-hidden="true">
+        <svg class="icono" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+      </span>
+      <h1 class="login-titulo">Elige tu Pepito</h1>
+      <p class="login-subtitulo">Escribe el código que pusiste en <code>secretos.h</code> (<code>TV_ID</code>). Es el que une esta página con tu Pepito.</p>
+    </div>
+
+    <form class="login-form" id="formTV" novalidate>
+      <div class="campo">
+        <label class="rotulo" for="codigoTV">Código de Pepito</label>
+        <input type="text" id="codigoTV" class="campo-texto campo-codigo" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="mi-pepito-2026" />
+      </div>
+      <div id="tvError" class="aviso error" role="alert" hidden>Usa de 8 a 40 letras, números, guion o guion bajo.</div>
+      <button type="submit" class="boton-primario">Guardar</button>
+    </form>
+
+    <div class="login-enlaces">
+      <button type="button" id="botonTVVolver" class="boton-enlace" hidden>Volver</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

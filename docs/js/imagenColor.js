@@ -1,7 +1,7 @@
 // Pepito Color · imagen. Encuadre, brillo/contraste y paso a RGB565 (lo que la pantalla muestra de verdad).
-// Basado en imageProcessor.js del panel de Pepito (cargarImagenOriginal / acomodarEnDestino / codificarBase64):
-// el envío sigue su lógica (bitmap crudo en base64 dentro de pantalla.imagen), pero en color:
-// 2 bytes por píxel (RGB565, el byte alto primero) en vez de 1 bit.
+// Basado en imageProcessor.js del panel de Pepito (cargarImagenOriginal / acomodarEnDestino):
+// el envío sigue su lógica (pantalla.imagen = { ancho, alto, datos en base64 }), pero en color los datos son un JPEG
+// (unos 10-30 KB; un bitmap RGB565 crudo pesaba 86 KB y no cabía en un string de ArduinoJson).
 import { ANCHO, ALTO } from './textoColor.js';
 
 export const LIMITE_LADO_IMAGEN = 8000;
@@ -104,38 +104,49 @@ export function deRgb565(bytes, rgba) {
   }
 }
 
-/** Base64 estándar con relleno (el mismo codificarBase64 de Pepito). */
-export function codificarBase64(data) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let r = '';
-  for (let i = 0; i < data.length; i += 3) {
-    const a = data[i], b = i + 1 < data.length ? data[i + 1] : 0, c = i + 2 < data.length ? data[i + 2] : 0;
-    const n = (a << 16) | (b << 8) | c;
-    r += chars[(n >> 18) & 63] + chars[(n >> 12) & 63] + chars[(n >> 6) & 63] + chars[n & 63];
-  }
-  if (data.length % 3 === 1) r = r.slice(0, -2) + '==';
-  else if (data.length % 3 === 2) r = r.slice(0, -1) + '=';
-  return r;
+export const MAX_BASE64_IMAGEN = 45000;   // las reglas de Firebase aceptan hasta 60000; esto deja margen
+const CALIDADES = [0.92, 0.85, 0.78, 0.7, 0.6, 0.5, 0.4];
+
+function cargarDesdeUrl(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('jpeg-invalido'));
+    img.src = url;
+  });
 }
 
 /**
- * Procesa la imagen original con los ajustes: devuelve los bytes RGB565 (lo que se envía) y su base64.
- * Si se pasa un canvas de trabajo se reutiliza.
+ * Procesa la imagen original con los ajustes y la codifica en JPEG.
+ * Devuelve { datos (base64), ancho, alto, calidad, vista }, donde 'vista' son los píxeles RGBA de lo que mostrará la pantalla:
+ * el mismo JPEG ya decodificado y pasado a RGB565.
  */
-export function procesarImagen(original, ajustes, trabajo) {
+export async function procesarImagen(original, ajustes, trabajo) {
   const canvas = trabajo || document.createElement('canvas');
   canvas.width = ANCHO; canvas.height = ALTO;
   acomodarEnDestino(original.el, original.w, original.h, ajustes, canvas);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const datos = ctx.getImageData(0, 0, ANCHO, ALTO);
-  ajustarTono(datos.data, ajustes.brillo || 0, ajustes.contraste || 0);
-  const bytes = aRgb565(datos.data);
-  return { bytes, datos: codificarBase64(bytes), ancho: ANCHO, alto: ALTO };
-}
+  const px = ctx.getImageData(0, 0, ANCHO, ALTO);
+  ajustarTono(px.data, ajustes.brillo || 0, ajustes.contraste || 0);
+  ctx.putImageData(px, 0, 0);
 
-/** Dibuja en la vista previa exactamente lo que mostrará la pantalla (ya pasado por RGB565). */
-export function pintarRgb565(ctx, bytes) {
-  const img = ctx.createImageData(ANCHO, ALTO);
-  deRgb565(bytes, img.data);
-  ctx.putImageData(img, 0, 0);
+  // Calidad alta primero; si el JPEG no cabe (imágenes con mucho detalle), se baja de a poco.
+  let url = '', calidad = CALIDADES[0];
+  for (const q of CALIDADES) {
+    calidad = q;
+    url = canvas.toDataURL('image/jpeg', q);
+    if (url.length - url.indexOf(',') - 1 <= MAX_BASE64_IMAGEN) break;
+  }
+  const datos = url.slice(url.indexOf(',') + 1);
+  if (!url.startsWith('data:image/jpeg') || datos.length > MAX_BASE64_IMAGEN) throw new Error('jpeg-grande');
+
+  // Lo que verá la pantalla: ese mismo JPEG decodificado y reducido a RGB565.
+  const img = await cargarDesdeUrl(url);
+  const c2 = document.createElement('canvas'); c2.width = ANCHO; c2.height = ALTO;
+  const g2 = c2.getContext('2d', { willReadFrequently: true });
+  g2.drawImage(img, 0, 0);
+  const dec = g2.getImageData(0, 0, ANCHO, ALTO);
+  const vista = new Uint8ClampedArray(dec.data.length);
+  deRgb565(aRgb565(dec.data), vista);
+  return { datos, ancho: ANCHO, alto: ALTO, calidad, vista };
 }

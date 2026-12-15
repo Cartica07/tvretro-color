@@ -1,6 +1,6 @@
 // Pepito Color · panel (texto e imagen). El diseño es el de Pepito (css/style.css); lo propio de la pantalla a color va en css/color.css.
 import { dibujarPantalla, animacionDe, medirBloque, limitar, ANCHO, ALTO, ESTILOS } from './textoColor.js';
-import { AJUSTES_IMAGEN_DEFECTO, cargarImagenOriginal, procesarImagen, pintarRgb565 } from './imagenColor.js';
+import { AJUSTES_IMAGEN_DEFECTO, cargarImagenOriginal, procesarImagen } from './imagenColor.js';
 import { enviarPantalla, estadoTV, codigoValido, describirError } from './nube.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,7 +27,9 @@ const estado = {
 let tipo = 'texto';                       // pestaña abierta: texto | imagen
 const imagen = { ...AJUSTES_IMAGEN_DEFECTO };
 let original = null;                      // { el, w, h } de la imagen elegida (no se recuerda al recargar)
-let procesada = null;                     // { bytes, datos, ancho, alto } de lo que se ve y se enviará
+let procesada = null;                     // { datos, ancho, alto, vista } de lo que se ve y se enviará (null mientras se recalcula)
+let pintando = Promise.resolve();         // el cálculo de la imagen es asíncrono (codifica y decodifica el JPEG)
+let turnoImagen = 0;
 const trabajo = document.createElement('canvas');
 
 // Lo que se recuerda en este navegador: solo comodidades (el código de la TV y los últimos ajustes).
@@ -43,8 +45,10 @@ const ctx = lienzo.getContext('2d');
 let animacion = 0;
 
 function pintarImagen() {
+  const mio = ++turnoImagen;
+  procesada = null;
   if (!original) {
-    procesada = null;
+    pintando = Promise.resolve();
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, ANCHO, ALTO);
     ctx.fillStyle = '#8896A6';
@@ -54,8 +58,16 @@ function pintarImagen() {
     ctx.textAlign = 'start';
     return;
   }
-  procesada = procesarImagen(original, imagen, trabajo);
-  pintarRgb565(ctx, procesada.bytes);    // lo mismo que recibirá la pantalla, ya pasado a RGB565
+  pintando = (async () => {
+    try {
+      const r = await procesarImagen(original, imagen, trabajo);
+      if (mio !== turnoImagen) return;   // llegó otro ajuste mientras tanto
+      procesada = r;
+      ctx.putImageData(new ImageData(r.vista, ANCHO, ALTO), 0, 0);   // lo que recibirá la pantalla: el JPEG ya decodificado, en RGB565
+    } catch (e) {
+      if (mio === turnoImagen) avisarImagen('No se pudo preparar la imagen. Prueba con otra.', 'error');
+    }
+  })();
 }
 
 function pintar() {
@@ -357,9 +369,10 @@ async function enviar() {
   let pantalla, tope;
   if (tipo === 'imagen') {
     if (!original) { marcarEstado('Elige una imagen.', 'error'); return; }
-    if (!procesada) pintarImagen();
-    pantalla = { tipo: 'imagen', imagen: { formato: 'rgb565', ancho: procesada.ancho, alto: procesada.alto, datos: procesada.datos } };
-    tope = 40000;   // ~86 KB: con datos del celular puede tardar más que un texto
+    await pintando;
+    if (!procesada) { marcarEstado('No se pudo preparar la imagen.', 'error'); return; }
+    pantalla = { tipo: 'imagen', imagen: { formato: 'jpeg', ancho: procesada.ancho, alto: procesada.alto, datos: procesada.datos } };
+    tope = 30000;   // un JPEG pesa unos 10-30 KB; con datos del celular puede tardar más que un texto
   } else {
     if (!estado.texto.trim()) { marcarEstado('Escribe un mensaje.', 'error'); return; }
     pantalla = {

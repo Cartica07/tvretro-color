@@ -1,5 +1,6 @@
-// Pepito Color · panel (texto). El diseño es el de Pepito (css/style.css); lo propio de la pantalla a color va en css/color.css.
+// Pepito Color · panel (texto e imagen). El diseño es el de Pepito (css/style.css); lo propio de la pantalla a color va en css/color.css.
 import { dibujarPantalla, animacionDe, medirBloque, limitar, ANCHO, ALTO, ESTILOS } from './textoColor.js';
+import { AJUSTES_IMAGEN_DEFECTO, cargarImagenOriginal, procesarImagen, pintarRgb565 } from './imagenColor.js';
 import { enviarPantalla, estadoTV, codigoValido, describirError } from './nube.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,13 @@ const estado = {
   fondo: '#000000'
 };
 
+// Pestaña Imagen: los ajustes van juntos en un objeto (así se pueden guardar con la imagen el día que haya galería).
+let tipo = 'texto';                       // pestaña abierta: texto | imagen
+const imagen = { ...AJUSTES_IMAGEN_DEFECTO };
+let original = null;                      // { el, w, h } de la imagen elegida (no se recuerda al recargar)
+let procesada = null;                     // { bytes, datos, ancho, alto } de lo que se ve y se enviará
+const trabajo = document.createElement('canvas');
+
 // Lo que se recuerda en este navegador: solo comodidades (el código de la TV y los últimos ajustes).
 const guardar = (clave, valor) => { try { localStorage.setItem(clave, valor); } catch { /* sin almacenamiento */ } };
 const leer = (clave) => { try { return localStorage.getItem(clave); } catch { return null; } };
@@ -34,8 +42,25 @@ const lienzo = $('pantalla');
 const ctx = lienzo.getContext('2d');
 let animacion = 0;
 
+function pintarImagen() {
+  if (!original) {
+    procesada = null;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.fillStyle = '#8896A6';
+    ctx.font = '13px "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Elige o pega una imagen', ANCHO / 2, ALTO / 2 + 4);
+    ctx.textAlign = 'start';
+    return;
+  }
+  procesada = procesarImagen(original, imagen, trabajo);
+  pintarRgb565(ctx, procesada.bytes);    // lo mismo que recibirá la pantalla, ya pasado a RGB565
+}
+
 function pintar() {
   cancelAnimationFrame(animacion);
+  if (tipo === 'imagen') { pintarImagen(); return; }
   ajustarDeslizadores();
   const posicion = animacionDe(estado);
   if (!posicion) { dibujarPantalla(ctx, estado, 0); return; }
@@ -59,7 +84,22 @@ function marcarGrupo(id, valor) {
   $(id).querySelectorAll('button[data-valor]').forEach((b) => b.classList.toggle('activo', b.dataset.valor === String(valor)));
 }
 
+const colorDe = (campo) => campo === 'fondoImagen' ? imagen.fondo : estado[campo];
+
+function marcarImagen() {
+  $('escalaImagen').value = imagen.escala;
+  $('botonRotarImagen').classList.toggle('activo', imagen.rotar !== 0);
+  $('botonRotarImagen').setAttribute('aria-label', `Rotar 90° (ahora ${imagen.rotar}°)`);
+  $('botonVoltearHImagen').setAttribute('aria-pressed', String(imagen.volteoH));
+  $('botonVoltearVImagen').setAttribute('aria-pressed', String(imagen.volteoV));
+  $('brilloImagen').value = String(imagen.brillo);
+  $('valorBrilloImagen').textContent = String(imagen.brillo);
+  $('contrasteImagen').value = String(imagen.contraste);
+  $('valorContrasteImagen').textContent = String(imagen.contraste);
+}
+
 function marcarControles() {
+  marcarImagen();
   marcarGrupo('grupoTamano', estado.tamano);
   marcarGrupo('grupoPosicion', estado.posicion);
   marcarGrupo('grupoAlineacion', estado.alineacion);
@@ -70,7 +110,7 @@ function marcarControles() {
   $('filaAlineacionAuto').hidden = estado.posicion === 'manual';
   $('filaAlineacionManual').hidden = estado.posicion !== 'manual';
   document.querySelectorAll('.paleta').forEach((p) => {
-    const valor = estado[p.dataset.grupo].toUpperCase();
+    const valor = colorDe(p.dataset.grupo).toUpperCase();
     p.querySelectorAll('button.muestra').forEach((b) => b.classList.toggle('activo', b.dataset.valor === valor));
     const libre = p.querySelector('input[type="color"]');
     if (libre) libre.value = valor.toLowerCase();
@@ -119,6 +159,7 @@ function cambiar(campo, valor) {
 function crearPaletas() {
   document.querySelectorAll('.paleta').forEach((p) => {
     const campo = p.dataset.grupo;
+    const poner = (c) => (campo === 'fondoImagen' ? cambiarImagen('fondo', c) : cambiar(campo, c));
     for (const c of COLORES) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -126,13 +167,13 @@ function crearPaletas() {
       b.dataset.valor = c;
       b.style.background = c;
       b.setAttribute('aria-label', `${campo === 'color' ? 'Letra' : 'Fondo'} ${c}`);
-      b.addEventListener('click', () => cambiar(campo, c));
+      b.addEventListener('click', () => poner(c));
       p.appendChild(b);
     }
     const libre = document.createElement('input');
     libre.type = 'color';
     libre.setAttribute('aria-label', 'Otro color');
-    libre.addEventListener('input', () => cambiar(campo, libre.value.toUpperCase()));
+    libre.addEventListener('input', () => poner(libre.value.toUpperCase()));
     p.appendChild(libre);
   });
 }
@@ -154,6 +195,87 @@ function conectarControles() {
     $('contador').textContent = String(e.target.value.length);
     cambiar('texto', e.target.value);
   });
+}
+
+// ---------- Pestañas e imagen ----------
+
+function cambiarImagen(campo, valor) {
+  imagen[campo] = valor;
+  marcarControles();
+  pintar();
+}
+
+function avisarImagen(texto, clase) {
+  const a = $('avisoImagen');
+  a.textContent = texto;
+  a.className = 'aviso' + (clase ? ' ' + clase : '');
+  a.hidden = !texto;
+}
+
+function cambiarTipo(nuevo) {
+  tipo = nuevo;
+  $('seccionTexto').hidden = nuevo !== 'texto';
+  $('seccionImagen').hidden = nuevo !== 'imagen';
+  $('filaInvertido').hidden = nuevo !== 'texto';   // "Invertir" es del texto
+  $('grupoTipo').querySelectorAll('button[data-valor]').forEach((b) => b.classList.toggle('activo', b.dataset.valor === nuevo));
+  marcarEstado('', null);
+  pintar();
+}
+
+async function cargarArchivo(archivo) {
+  if (!archivo) return;
+  if (!archivo.type.startsWith('image/')) { avisarImagen('Ese archivo no es una imagen.', 'error'); return; }
+  avisarImagen('Cargando imagen…', '');
+  try {
+    original = await cargarImagenOriginal(archivo);
+    marcarEstado('', null);
+    avisarImagen(archivo.type === 'image/gif' ? 'Es un GIF: por ahora se muestra solo el primer cuadro (los GIF llegan pronto).' : '',
+      archivo.type === 'image/gif' ? 'advertencia' : '');
+    pintar();
+  } catch (e) {
+    avisarImagen(e && e.name === 'ImagenDemasiadoGrande' ? 'Esa imagen es demasiado grande. Prueba con una más pequeña.' : 'No se pudo leer esa imagen.', 'error');
+  }
+}
+
+async function pegarImagen() {
+  if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+    avisarImagen('Este navegador no deja leer imágenes del portapapeles. Usa Ctrl+V o elige un archivo.', 'error');
+    return;
+  }
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const t = item.types.find((x) => x.startsWith('image/'));
+      if (t) { await cargarArchivo(await item.getType(t)); return; }
+    }
+    avisarImagen('El portapapeles no tiene imagen. Copia una imagen y vuelve a intentarlo.', 'error');
+  } catch (e) {
+    const negado = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    avisarImagen(negado ? 'Sin permiso para leer el portapapeles. Permíteselo al navegador.' : 'No se pudo leer el portapapeles.', 'error');
+  }
+}
+
+// Ctrl+V con la pestaña Imagen abierta (no pide permiso). No interfiere si se escribe en un campo.
+function alPegar(e) {
+  if (tipo !== 'imagen') return;
+  const d = e.target;
+  if (d && (d.tagName === 'INPUT' || d.tagName === 'TEXTAREA' || d.isContentEditable)) return;
+  const archivo = Array.from(e.clipboardData ? e.clipboardData.files : []).find((f) => f.type.startsWith('image/'));
+  if (!archivo) return;
+  e.preventDefault();
+  cargarArchivo(archivo);
+}
+
+function conectarImagen() {
+  $('grupoTipo').querySelectorAll('button[data-valor]').forEach((b) => b.addEventListener('click', () => cambiarTipo(b.dataset.valor)));
+  $('cargadorImagen').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; cargarArchivo(f); });
+  $('botonPegarImagen').addEventListener('click', pegarImagen);
+  document.addEventListener('paste', alPegar);
+  $('escalaImagen').addEventListener('change', (e) => cambiarImagen('escala', e.target.value));
+  $('botonRotarImagen').addEventListener('click', () => cambiarImagen('rotar', (imagen.rotar + 90) % 360));
+  $('botonVoltearHImagen').addEventListener('click', () => cambiarImagen('volteoH', !imagen.volteoH));
+  $('botonVoltearVImagen').addEventListener('click', () => cambiarImagen('volteoV', !imagen.volteoV));
+  $('brilloImagen').addEventListener('input', (e) => cambiarImagen('brillo', Number(e.target.value)));
+  $('contrasteImagen').addEventListener('input', (e) => cambiarImagen('contraste', Number(e.target.value)));
 }
 
 // ---------- Elegir la TV ----------
@@ -232,12 +354,15 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function enviar() {
   if (!tvId) { abrirTV(); return; }
-  if (!estado.texto.trim()) { marcarEstado('Escribe un mensaje.', 'error'); return; }
-  const mio = ++turno;
-  $('enviar').disabled = true;
-  marcarEstado('Enviando…', 'tx');
-  try {
-    const version = await enviarPantalla(tvId, {
+  let pantalla, tope;
+  if (tipo === 'imagen') {
+    if (!original) { marcarEstado('Elige una imagen.', 'error'); return; }
+    if (!procesada) pintarImagen();
+    pantalla = { tipo: 'imagen', imagen: { formato: 'rgb565', ancho: procesada.ancho, alto: procesada.alto, datos: procesada.datos } };
+    tope = 40000;   // ~86 KB: con datos del celular puede tardar más que un texto
+  } else {
+    if (!estado.texto.trim()) { marcarEstado('Escribe un mensaje.', 'error'); return; }
+    pantalla = {
       tipo: 'texto',
       texto: estado.texto,
       config: {
@@ -246,7 +371,13 @@ async function enviar() {
         manual: estado.manual, x: estado.x, y: estado.y,
         invertido: estado.invertido, color: estado.color, fondo: estado.fondo
       }
-    });
+    };
+  }
+  const mio = ++turno;
+  $('enviar').disabled = true;
+  marcarEstado('Enviando…', 'tx');
+  try {
+    const version = await enviarPantalla(tvId, pantalla, tope);
     if (mio !== turno) return;
     marcarEstado('Enviado. Esperando a Pepito…', 'tx');
     for (let i = 0; i < 20; i++) {
@@ -284,6 +415,7 @@ function iniciar() {
   crearPaletas();
   conectarControles();
   conectarTV();
+  conectarImagen();
   $('texto').value = estado.texto;
   $('contador').textContent = String(estado.texto.length);
   marcarControles();

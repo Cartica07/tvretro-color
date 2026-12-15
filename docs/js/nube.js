@@ -29,14 +29,14 @@ export const codigoValido = (id) => /^[A-Za-z0-9_-]{8,40}$/.test(id);
 let ultimaVersion = 0;
 
 /** Manda una pantalla a la TV y devuelve el número de versión del envío. */
-export async function enviarPantalla(id, pantalla) {
+export async function enviarPantalla(id, pantalla, tope) {
   // Segundos desde 1970 (cabe en 32 bits hasta 2038); si hay dos envíos en el mismo segundo, sube de a uno.
   const version = Math.max(Math.floor(Date.now() / 1000), ultimaVersion + 1);
   await pedir(url(id), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version, pantalla })
-  });
+  }, tope);
   ultimaVersion = version;
   return version;
 }

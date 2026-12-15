@@ -176,6 +176,71 @@
 
     </div>
 
+    <!-- Sección de IMAGEN -->
+    <div id="seccionImagen" hidden>
+
+      <div class="campo fila-subida">
+        <label class="zona-subida zona-subida-fila" for="cargadorImagen">
+          <input type="file" id="cargadorImagen" accept="image/*" />
+          <svg class="icono zona-subida-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="zona-subida-titulo">Elige una imagen</span>
+        </label>
+        <!-- Pegar del portapapeles (también funciona Ctrl+V en esta pestaña). -->
+        <button type="button" id="botonPegarImagen" class="boton-pegar">
+          <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          <span>Pegar</span>
+        </button>
+      </div>
+      <div id="avisoImagen" class="aviso" role="status" hidden></div>
+
+      <!-- Encuadre: escala + rotar + voltear (como en Pepito). El color de lo que sobra va más abajo. -->
+      <div class="campo">
+        <span class="rotulo">Encuadre</span>
+        <div class="fila-encuadre">
+          <div class="selector selector-compacto">
+            <select id="escalaImagen" aria-label="Escala">
+              <option value="ajustar">Ajustar</option>
+              <option value="llenar">Llenar</option>
+              <option value="estirar">Estirar</option>
+              <option value="original">Original</option>
+            </select>
+            <svg class="icono selector-flecha" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <button type="button" id="botonRotarImagen" class="boton-icono" aria-label="Rotar 90°">
+            <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+          <button type="button" id="botonVoltearHImagen" class="boton-icono" aria-label="Voltear horizontal" aria-pressed="false">
+            <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5z"/><path d="M16 7l5 5-5 5z"/></svg>
+          </button>
+          <button type="button" id="botonVoltearVImagen" class="boton-icono" aria-label="Voltear vertical" aria-pressed="false">
+            <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/><path d="M7 8l5-5 5 5z"/><path d="M7 16l5 5 5-5z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label class="rotulo" for="brilloImagen">Brillo</label>
+        <div class="control-rango">
+          <input type="range" id="brilloImagen" min="-100" max="100" value="0" step="1" />
+          <span class="valor-rango" id="valorBrilloImagen">0</span>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label class="rotulo" for="contrasteImagen">Contraste</label>
+        <div class="control-rango">
+          <input type="range" id="contrasteImagen" min="-100" max="100" value="0" step="1" />
+          <span class="valor-rango" id="valorContrasteImagen">0</span>
+        </div>
+      </div>
+
+      <div class="campo">
+        <span class="rotulo">Color de lo que sobra</span>
+        <div class="paleta" data-grupo="fondoImagen"></div>
+      </div>
+
+    </div>
+
   </main>
 
   <!-- Barra de acción fija: Enviar. -->
@@ -185,14 +250,14 @@
     </div>
   </div>
 
-  <!-- Navegación inferior. Imagen, GIF y Canciones llegan en los próximos pasos. -->
+  <!-- Navegación inferior. GIF y Canciones llegan en los próximos pasos. -->
   <nav class="nav-inferior" aria-label="Secciones">
     <div class="nav-pestanas" id="grupoTipo">
       <button type="button" data-valor="texto" class="activo">
         <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
         <span>Texto</span>
       </button>
-      <button type="button" data-valor="imagen" disabled title="Próximamente">
+      <button type="button" data-valor="imagen">
         <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
         <span>Imagen</span>
       </button>

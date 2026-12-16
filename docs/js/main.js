@@ -1,6 +1,8 @@
 // Pepito Color · panel (texto e imagen). El diseño es el de Pepito (css/style.css); lo propio de la pantalla a color va en css/color.css.
 import { dibujarPantalla, animacionDe, medirBloque, limitar, ANCHO, ALTO, ESTILOS } from './textoColor.js';
 import { AJUSTES_IMAGEN_DEFECTO, cargarImagenOriginal, procesarImagen } from './imagenColor.js';
+import { procesarGif, esGif, GIF_PESO_RECOMENDADO } from './gifColor.js';
+import { ArchivoDemasiadoGrande, comprobarTamanoArchivo } from './gifDecodificar.js';
 import { enviarPantalla, estadoTV, codigoValido, describirError } from './nube.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +32,9 @@ let original = null;                      // { el, w, h } de la imagen elegida (
 let procesada = null;                     // { datos, ancho, alto, vista } de lo que se ve y se enviará (null mientras se recalcula)
 let pintando = Promise.resolve();         // el cálculo de la imagen es asíncrono (codifica y decodifica el JPEG)
 let turnoImagen = 0;
+let gifFuente = null;                     // { buffer } del GIF elegido (se vuelve a convertir cuando cambia un ajuste)
+let gifListo = null;                      // resultado de procesarGif(): { bytes, datos, cantidad, vista, ... }
+let timerGif = 0;                         // reproduce la vista previa del GIF
 const trabajo = document.createElement('canvas');
 
 // Lo que se recuerda en este navegador: solo comodidades (el código de la TV y los últimos ajustes).
@@ -44,7 +49,47 @@ const lienzo = $('pantalla');
 const ctx = lienzo.getContext('2d');
 let animacion = 0;
 
+function detenerVistaGif() { clearTimeout(timerGif); timerGif = 0; }
+
+function pintarGif() {
+  const mio = ++turnoImagen;
+  procesada = null; gifListo = null;
+  detenerVistaGif();
+  avisarImagen('Preparando el GIF…', '');
+  // Convertir un GIF tarda un poco: se espera a que dejen de mover los controles.
+  pintando = (async () => {
+    await esperar(300);
+    if (mio !== turnoImagen) return;
+    try {
+      const r = await procesarGif(gifFuente.buffer, imagen);
+      if (mio !== turnoImagen) return;
+      gifListo = r;
+      const kb = Math.max(1, Math.round(r.bytes.length / 1024));
+      let t = `GIF de ${r.cantidad} cuadros, ${kb} KB.`;
+      if (r.recortado) t += ' Se usan solo los primeros 300 cuadros.';
+      if (r.reducido) t += ' Se quitaron cuadros para que pese menos.';
+      const pesado = r.bytes.length > GIF_PESO_RECOMENDADO;
+      if (pesado) t += ' Es pesado, tardará un poco en llegar.';
+      avisarImagen(t, pesado || r.reducido || r.recortado ? 'advertencia' : '');
+      let i = 0;
+      const paso = () => {
+        if (mio !== turnoImagen || tipo !== 'imagen') return;
+        const f = r.vista[i];
+        ctx.putImageData(new ImageData(f.rgba, ANCHO, ALTO), 0, 0);   // lo que mostrará la pantalla
+        i = (i + 1) % r.vista.length;
+        timerGif = setTimeout(paso, f.ms);
+      };
+      paso();
+    } catch (e) {
+      if (mio !== turnoImagen) return;
+      avisarImagen(e instanceof ArchivoDemasiadoGrande ? e.message : 'No se pudo leer ese GIF. Prueba con otro.', 'error');
+    }
+  })();
+}
+
 function pintarImagen() {
+  detenerVistaGif();
+  if (gifFuente) { pintarGif(); return; }
   const mio = ++turnoImagen;
   procesada = null;
   if (!original) {
@@ -239,12 +284,23 @@ async function cargarArchivo(archivo) {
   if (!archivo.type.startsWith('image/')) { avisarImagen('Ese archivo no es una imagen.', 'error'); return; }
   avisarImagen('Cargando imagen…', '');
   try {
+    if (archivo.type === 'image/gif') {
+      comprobarTamanoArchivo(archivo);
+      const buf = await archivo.arrayBuffer();
+      if (esGif(buf)) {
+        gifFuente = { buffer: buf }; original = null;   // un GIF se convierte aparte: sigue siendo animación
+        marcarEstado('', null);
+        pintar();
+        return;
+      }
+    }
     original = await cargarImagenOriginal(archivo);
+    gifFuente = null; gifListo = null;
     marcarEstado('', null);
-    avisarImagen(archivo.type === 'image/gif' ? 'Es un GIF: por ahora se muestra solo el primer cuadro (los GIF llegan pronto).' : '',
-      archivo.type === 'image/gif' ? 'advertencia' : '');
+    avisarImagen('', '');
     pintar();
   } catch (e) {
+    if (e instanceof ArchivoDemasiadoGrande) { avisarImagen(e.message, 'error'); return; }
     avisarImagen(e && e.name === 'ImagenDemasiadoGrande' ? 'Esa imagen es demasiado grande. Prueba con una más pequeña.' : 'No se pudo leer esa imagen.', 'error');
   }
 }
@@ -366,8 +422,15 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function enviar() {
   if (!tvId) { abrirTV(); return; }
-  let pantalla, tope;
-  if (tipo === 'imagen') {
+  let pantalla, tope, archivo = null;
+  if (tipo === 'imagen' && gifFuente) {
+    marcarEstado('Preparando el GIF…', 'tx');
+    await pintando;
+    if (!gifListo) { marcarEstado('No se pudo preparar el GIF.', 'error'); return; }
+    pantalla = { tipo: 'animacion', animacion: { formato: 'gif', ancho: gifListo.ancho, alto: gifListo.alto, cantidad: gifListo.cantidad, bytes: gifListo.bytes.length } };
+    archivo = gifListo.datos;
+    tope = 120000;   // puede pesar hasta ~1,4 MB en base64
+  } else if (tipo === 'imagen') {
     if (!original) { marcarEstado('Elige una imagen.', 'error'); return; }
     await pintando;
     if (!procesada) { marcarEstado('No se pudo preparar la imagen.', 'error'); return; }
@@ -390,10 +453,10 @@ async function enviar() {
   $('enviar').disabled = true;
   marcarEstado('Enviando…', 'tx');
   try {
-    const version = await enviarPantalla(tvId, pantalla, tope);
+    const version = await enviarPantalla(tvId, pantalla, tope, archivo);
     if (mio !== turno) return;
     marcarEstado('Enviado. Esperando a Pepito…', 'tx');
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < (archivo ? 90 : 20); i++) {   // un GIF tarda más en bajar a la TV
       await esperar(1000);
       if (mio !== turno) return;
       const { mostrada } = await estadoTV(tvId).catch(() => ({}));
